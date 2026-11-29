@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, Plus, Check, User } from 'lucide-react';
+import { ArrowLeft, Plus, Check, User, X } from 'lucide-react';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -18,7 +18,8 @@ import { Project, Task, Milestone } from '@/types';
 import { formatDate } from '@/lib/utils';
 import toast from 'react-hot-toast';
 
-const taskStatuses = ['TODO','IN_PROGRESS','REVIEW','DONE','CANCELLED'];
+const taskStatuses = ['TODO','IN_PROGRESS','IN_REVIEW','DONE','CANCELLED'];
+const milestoneStatuses = ['PENDING', 'IN_PROGRESS', 'COMPLETED', 'MISSED'];
 const priorities = ['LOW','MEDIUM','HIGH','URGENT'];
 
 export default function ProjectDetailPage() {
@@ -27,26 +28,46 @@ export default function ProjectDetailPage() {
   const projectId = params.id as string;
 
   const [project, setProject] = useState<Project | null>(null);
+  const [users, setUsers] = useState<any[]>([]);
+  const [memberUserId, setMemberUserId] = useState('');
   const [tasks, setTasks] = useState<Task[]>([]);
   const [milestones, setMilestones] = useState<Milestone[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [showTaskModal, setShowTaskModal] = useState(false);
   const [showMilestoneModal, setShowMilestoneModal] = useState(false);
+  const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
   const [taskForm, setTaskForm] = useState({ title: '', description: '', status: 'TODO', priority: 'MEDIUM', dueDate: '' });
   const [milestoneForm, setMilestoneForm] = useState({ name: '', description: '', dueDate: '' });
 
   const fetchAll = async () => {
     setIsLoading(true);
     try {
-      const [projRes, taskRes, msRes] = await Promise.all([
-        api.get(`/projects/${projectId}`),
-        api.get(`/projects/${projectId}/tasks`),
-        api.get(`/projects/${projectId}/milestones`),
-      ]);
+      const projRes = await api.get(`/projects/${projectId}`);
       setProject(projRes.data.data);
-      setTasks(taskRes.data.data);
-      setMilestones(msRes.data.data);
-    } catch { toast.error('Failed to load project'); }
+      const [taskResult, milestoneResult, usersResult] = await Promise.allSettled([
+        api.get('/projects/tasks/all', { params: { projectId } }),
+        api.get('/projects/milestones', { params: { projectId } }),
+        api.get('/access/users'),
+      ]);
+      if (taskResult.status === 'fulfilled') setTasks(taskResult.value.data.data.items || []);
+      else {
+        setTasks([]);
+        toast.error('Project loaded, but tasks could not be loaded');
+      }
+      if (milestoneResult.status === 'fulfilled') setMilestones(milestoneResult.value.data.data);
+      else {
+        setMilestones([]);
+        toast.error('Project loaded, but milestones could not be loaded');
+      }
+      if (usersResult.status === 'fulfilled') setUsers(usersResult.value.data.data || []);
+      else {
+        setUsers([]);
+        toast.error('Project loaded, but members could not be loaded');
+      }
+    } catch {
+      setProject(null);
+      toast.error('Failed to load project');
+    }
     finally { setIsLoading(false); }
   };
 
@@ -55,7 +76,7 @@ export default function ProjectDetailPage() {
   const handleCreateTask = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await api.post(`/projects/${projectId}/tasks`, taskForm);
+      await api.post('/projects/tasks', { ...taskForm, projectId });
       toast.success('Task created');
       setShowTaskModal(false);
       fetchAll();
@@ -65,7 +86,7 @@ export default function ProjectDetailPage() {
   const handleCreateMilestone = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await api.post(`/projects/${projectId}/milestones`, milestoneForm);
+      await api.post('/projects/milestones', { ...milestoneForm, projectId });
       toast.success('Milestone created');
       setShowMilestoneModal(false);
       fetchAll();
@@ -74,9 +95,40 @@ export default function ProjectDetailPage() {
 
   const updateTaskStatus = async (taskId: string, status: string) => {
     try {
-      await api.patch(`/projects/${projectId}/tasks/${taskId}`, { status });
+      await api.put(`/projects/tasks/${taskId}`, { status });
       fetchAll();
-    } catch { toast.error('Failed'); }
+    } catch (err: any) { toast.error(err.response?.data?.message || 'Failed to update task status'); }
+  };
+
+  const updateMilestoneStatus = async (milestoneId: string, status: string) => {
+    try {
+      await api.put(`/projects/milestones/${milestoneId}`, { status });
+      fetchAll();
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Failed to update milestone status');
+    }
+  };
+
+  const addMember = async () => {
+    if (!memberUserId) return toast.error('Select a user to add');
+    try {
+      await api.post(`/projects/${projectId}/members`, { userId: memberUserId, role: 'MEMBER' });
+      setMemberUserId('');
+      toast.success('Project member added');
+      fetchAll();
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Failed to add project member');
+    }
+  };
+
+  const removeMember = async (userId: string) => {
+    try {
+      await api.delete(`/projects/${projectId}/members/${userId}`);
+      toast.success('Project member removed');
+      fetchAll();
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Failed to remove project member');
+    }
   };
 
   if (isLoading) return <div className="flex justify-center py-20"><LoadingSpinner size="lg" /></div>;
@@ -123,6 +175,43 @@ export default function ProjectDetailPage() {
         </div>
       </div>
 
+      <Card className="mb-4">
+        <CardHeader><CardTitle>Project Members</CardTitle></CardHeader>
+        <CardContent className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Select value={memberUserId} onValueChange={setMemberUserId}>
+              <SelectTrigger className="w-full max-w-md"><SelectValue placeholder="Select employee/user" /></SelectTrigger>
+              <SelectContent>
+                {users.filter(user => !(project as any)?.members?.some((member: any) => member.userId === user.id)).map(user => (
+                  <SelectItem key={user.id} value={user.id}>
+                    {`${user.firstName || ''} ${user.lastName || ''}`.trim() || user.email}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button onClick={addMember} disabled={!memberUserId}>Add Member</Button>
+          </div>
+          {(project as any).members?.length ? (
+            <div className="flex flex-wrap gap-2">
+              {(project as any).members.map((member: any) => {
+                const user = users.find(item => item.id === member.userId);
+                const label = user ? (`${user.firstName || ''} ${user.lastName || ''}`.trim() || user.email) : member.userId;
+                return (
+                  <div key={member.userId} className="flex items-center gap-2 rounded-md border px-3 py-1.5 text-sm">
+                    <User className="h-4 w-4 text-gray-500" />
+                    <span>{label}</span>
+                    <span className="text-xs text-gray-500">{member.role}</span>
+                    <Button size="sm" variant="ghost" aria-label={`Remove ${label}`} onClick={() => removeMember(member.userId)}>
+                      <X className="h-4 w-4" />
+                    </Button>
+                  </div>
+                );
+              })}
+            </div>
+          ) : <p className="text-sm text-gray-500">No members added yet.</p>}
+        </CardContent>
+      </Card>
+
       <Tabs defaultValue="board">
         <TabsList className="mb-4">
           <TabsTrigger value="board">Board</TabsTrigger>
@@ -133,14 +222,28 @@ export default function ProjectDetailPage() {
         <TabsContent value="board">
           <div className="grid grid-cols-4 gap-4">
             {taskStatuses.slice(0, 4).map(status => (
-              <div key={status}>
+              <div
+                key={status}
+                onDragOver={event => event.preventDefault()}
+                onDrop={event => {
+                  event.preventDefault();
+                  if (draggedTaskId) updateTaskStatus(draggedTaskId, status);
+                  setDraggedTaskId(null);
+                }}
+              >
                 <div className="flex items-center justify-between mb-2">
                   <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-500">{status.replace('_', ' ')}</h3>
                   <span className="text-xs bg-gray-100 text-gray-600 px-1.5 rounded">{tasksByStatus(status).length}</span>
                 </div>
                 <div className="space-y-2">
                   {tasksByStatus(status).map(task => (
-                    <div key={task.id} className="bg-white border rounded-lg p-3 shadow-sm hover:shadow-md transition-shadow">
+                    <div
+                      key={task.id}
+                      draggable
+                      onDragStart={() => setDraggedTaskId(task.id)}
+                      onDragEnd={() => setDraggedTaskId(null)}
+                      className="bg-white border rounded-lg p-3 shadow-sm hover:shadow-md transition-shadow cursor-grab active:cursor-grabbing"
+                    >
                       <p className="font-medium text-sm text-gray-900 mb-1">{task.title}</p>
                       <div className="flex items-center justify-between">
                         <StatusBadge status={task.priority} />
@@ -204,7 +307,16 @@ export default function ProjectDetailPage() {
                     </div>
                     <div className="flex items-center gap-3">
                       {ms.dueDate && <span className="text-sm text-gray-500">{formatDate(ms.dueDate)}</span>}
-                      <StatusBadge status={ms.status} />
+                      <Select value={ms.status} onValueChange={status => updateMilestoneStatus(ms.id, status)}>
+                        <SelectTrigger aria-label={`Status for ${ms.name}`} className="w-40">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {milestoneStatuses.map(status => (
+                            <SelectItem key={status} value={status}>{status.replace('_', ' ')}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     </div>
                   </div>
                 </CardContent>

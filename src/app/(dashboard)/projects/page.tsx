@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { Plus, FolderOpen, Pencil } from 'lucide-react';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { StatusBadge } from '@/components/shared/StatusBadge';
@@ -19,6 +20,7 @@ import { formatDate } from '@/lib/utils';
 import toast from 'react-hot-toast';
 
 export default function ProjectsPage() {
+  const router = useRouter();
   const [projects, setProjects] = useState<Project[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
@@ -69,14 +71,28 @@ export default function ProjectsPage() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {projects.map(p => (
-            <Card key={p.id} className="hover:shadow-md transition-shadow cursor-pointer">
+            <Card
+              key={p.id}
+              role="link"
+              tabIndex={0}
+              aria-label={`Open project ${p.name}`}
+              onClick={() => router.push(`/projects/${p.id}`)}
+              onKeyDown={event => {
+                if (event.target !== event.currentTarget) return;
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  router.push(`/projects/${p.id}`);
+                }
+              }}
+              className="hover:shadow-md transition-shadow cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            >
               <CardContent className="p-5">
                 <div className="flex items-start justify-between mb-3">
                   <div>
                     <h3 className="font-semibold text-gray-900">{p.name}</h3>
                     {p.description && <p className="text-xs text-gray-500 mt-1 line-clamp-2">{p.description}</p>}
                   </div>
-                  <div className="flex items-center gap-2"><StatusBadge status={p.status} /><Button size="sm" variant="ghost" aria-label={`Edit ${p.name}`} onClick={() => openEdit(p)}><Pencil className="h-4 w-4" /></Button></div>
+                  <div className="flex items-center gap-2"><StatusBadge status={p.status} /><Button size="sm" variant="ghost" aria-label={`Edit ${p.name}`} onClick={event => { event.stopPropagation(); openEdit(p); }}><Pencil className="h-4 w-4" /></Button></div>
                 </div>
 
                 <div className="mb-3">
