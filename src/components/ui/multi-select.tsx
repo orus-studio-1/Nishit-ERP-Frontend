@@ -64,7 +64,7 @@ export function MultiSelect({
           type="button"
           disabled={disabled}
           className={cn(
-            'flex h-8 w-full items-center justify-between rounded-md border border-[#d9d4cc] bg-white px-2.5 py-1 text-sm text-[#1f2937] shadow-sm focus:border-[#2490ef] focus:outline-none focus:ring-2 focus:ring-[#2490ef]/15 disabled:cursor-not-allowed disabled:bg-[#f4f5f6] disabled:opacity-70',
+            'flex h-8 w-full cursor-pointer items-center justify-between rounded-md border border-[#d9d4cc] bg-white px-2.5 py-1 text-sm text-[#1f2937] shadow-sm focus:border-[#2490ef] focus:outline-none focus:ring-2 focus:ring-[#2490ef]/15 disabled:cursor-not-allowed disabled:bg-[#f4f5f6] disabled:opacity-70',
             className,
           )}
         >

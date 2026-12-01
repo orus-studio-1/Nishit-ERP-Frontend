@@ -10,7 +10,7 @@ const SelectValue = SelectPrimitive.Value;
 
 const SelectTrigger = React.forwardRef<React.ElementRef<typeof SelectPrimitive.Trigger>, React.ComponentPropsWithoutRef<typeof SelectPrimitive.Trigger>>(
   ({ className, children, ...props }, ref) => (
-    <SelectPrimitive.Trigger ref={ref} className={cn('flex h-8 w-full items-center justify-between rounded-md border border-[#d9d4cc] bg-white px-2.5 py-1 text-sm text-[#1f2937] shadow-sm placeholder:text-[#9aa3af] focus:border-[#2490ef] focus:outline-none focus:ring-2 focus:ring-[#2490ef]/15 disabled:cursor-not-allowed disabled:bg-[#f4f5f6] disabled:opacity-70', className)} {...props}>
+    <SelectPrimitive.Trigger ref={ref} className={cn('flex h-8 w-full cursor-pointer items-center justify-between rounded-md border border-[#d9d4cc] bg-white px-2.5 py-1 text-sm text-[#1f2937] shadow-sm placeholder:text-[#9aa3af] focus:border-[#2490ef] focus:outline-none focus:ring-2 focus:ring-[#2490ef]/15 disabled:cursor-not-allowed disabled:bg-[#f4f5f6] disabled:opacity-70', className)} {...props}>
       {children}
       <SelectPrimitive.Icon asChild><ChevronDown className="h-4 w-4 opacity-50" /></SelectPrimitive.Icon>
     </SelectPrimitive.Trigger>
@@ -89,7 +89,7 @@ SelectContent.displayName = SelectPrimitive.Content.displayName;
 
 const SelectItem = React.forwardRef<React.ElementRef<typeof SelectPrimitive.Item>, React.ComponentPropsWithoutRef<typeof SelectPrimitive.Item>>(
   ({ className, children, ...props }, ref) => (
-    <SelectPrimitive.Item ref={ref} className={cn('relative flex w-full cursor-default select-none items-center rounded-sm py-1.5 pl-2 pr-8 text-sm outline-none focus:bg-[#eef6fd] focus:text-[#1f2937] data-[disabled]:pointer-events-none data-[disabled]:opacity-50', className)} {...props}>
+    <SelectPrimitive.Item ref={ref} className={cn('relative flex w-full cursor-pointer select-none items-center rounded-sm py-1.5 pl-2 pr-8 text-sm outline-none focus:bg-[#eef6fd] focus:text-[#1f2937] data-[disabled]:pointer-events-none data-[disabled]:opacity-50', className)} {...props}>
       <span className="absolute right-2 flex h-3.5 w-3.5 items-center justify-center">
         <SelectPrimitive.ItemIndicator><Check className="h-4 w-4" /></SelectPrimitive.ItemIndicator>
       </span>
