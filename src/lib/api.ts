@@ -61,15 +61,17 @@ api.interceptors.response.use(
       .some((path) => requestUrl.includes(path));
 
     if (err.response?.status === 401 && !isAuthRequest) {
-      const sentToken = Boolean(err.config?.headers?.Authorization);
-      if (sentToken && !err.config?._retried) {
+      if (!err.config?._retried) {
         err.config._retried = true;
         try {
           const newToken = await refreshAccessToken();
           err.config.headers.Authorization = `Bearer ${newToken}`;
           return api.request(err.config);
-        } catch {
-          // Token refresh failed
+        } catch (refreshError: any) {
+          // A temporary refresh endpoint/network failure is not proof that the user's
+          // long-lived ERP session expired. Keep credentials and let the request fail.
+          const refreshStatus = refreshError?.response?.status;
+          if (refreshStatus !== 401 && refreshStatus !== 403) return Promise.reject(err);
         }
       }
 

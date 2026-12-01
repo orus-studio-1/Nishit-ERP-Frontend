@@ -8,7 +8,7 @@ import {
   ChartColumnIncreasing, ArchiveX, UserRound, Building, Target, Activity,
   Route, Upload, FileCheck2, ClipboardSignature, CalendarCheck, CalendarCog, CalendarX,
   ListChecks, HandCoins, BadgeDollarSign, Wallet, UserCog, SlidersHorizontal, KeyRound,
-  Handshake, Scale, PackageCheck, History, BadgePercent
+  Handshake, Scale, PackageCheck, History, BadgePercent, Mail
 } from 'lucide-react';
 
 export interface NavItem {
@@ -21,6 +21,7 @@ export interface NavItem {
 
 export const navItems: NavItem[] = [
   { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard, permission: 'dashboard:dashboard:read' },
+  { label: 'Mails', href: '/mails', icon: Mail },
   {
     label: 'Accounting', icon: Landmark,
     children: [
