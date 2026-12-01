@@ -203,10 +203,10 @@ export default function LeavePage() {
       render: (request: LeaveRequest) =>
         request.status === 'PENDING' ? (
           <div className="flex gap-1">
-            <Button size="sm" variant="success" onClick={() => handleApprove(request.id, 'APPROVED')}>
+            <Button size="sm" variant="success" onClick={() => handleApprove(request.id, 'APPROVED')} aria-label="Approve leave" tooltip="Approve this leave request">
               <Check className="h-3 w-3" />
             </Button>
-            <Button size="sm" variant="destructive" onClick={() => handleApprove(request.id, 'REJECTED')}>
+            <Button size="sm" variant="destructive" onClick={() => handleApprove(request.id, 'REJECTED')} aria-label="Reject leave" tooltip="Reject this leave request">
               <X className="h-3 w-3" />
             </Button>
           </div>

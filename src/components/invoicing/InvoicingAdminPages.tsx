@@ -282,6 +282,8 @@ export function TaxTemplatesPage() {
                       type="button"
                       variant="ghost"
                       size="icon"
+                      aria-label="Remove line"
+                      tooltip="Remove this line"
                       onClick={() => setLines((prev) => (prev.length === 1 ? prev : prev.filter((_, i) => i !== index)))}
                     >
                       <Trash2 className="h-4 w-4" />
@@ -658,7 +660,7 @@ function CreditRows({ rows, onChange, currency }: { rows: any[]; onChange: (rows
                 onChange={(event) => update(index, { taxRate: Number(event.target.value) })}
               />
               <div className="flex items-center font-semibold">{formatCurrency(total, currency)}</div>
-              <Button variant="ghost" size="icon" onClick={() => remove(index)}>
+              <Button variant="ghost" size="icon" aria-label="Remove line" tooltip="Remove this line" onClick={() => remove(index)}>
                 <Trash2 className="h-4 w-4" />
               </Button>
             </div>

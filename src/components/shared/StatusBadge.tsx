@@ -1,5 +1,6 @@
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
+import { tipForStatus } from '@/lib/tooltips';
 
 const statusConfig: Record<string, { label: string; className: string }> = {
   // Generic
@@ -76,7 +77,7 @@ interface StatusBadgeProps {
 export function StatusBadge({ status, className, label }: StatusBadgeProps) {
   const config = statusConfig[status] || { label: status, className: 'bg-gray-100 text-gray-600 border-gray-200' };
   return (
-    <span className={cn('inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium', config.className, className)}>
+    <span data-tip={tipForStatus(status) || undefined} className={cn('inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium', config.className, className)}>
       {label || config.label}
     </span>
   );

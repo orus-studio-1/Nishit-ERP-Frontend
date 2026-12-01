@@ -1,0 +1,20 @@
+name: Tooltips
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Plain Node scripts: no npm install needed.
+      - name: Every control has a tooltip
+        run: node --experimental-strip-types scripts/check-tooltips.mjs
+      - name: Tooltip dictionary tests
+        run: node --experimental-strip-types --test src/lib/tooltips.test.mjs

@@ -1407,6 +1407,8 @@ function PaymentTermEditor({ lines, setLines }: any) {
             variant="ghost"
             size="sm"
             className="col-span-1"
+            aria-label="Remove line"
+            tooltip="Remove this line"
             onClick={() => setLines(rows.filter((_: any, i: number) => i !== index))}
           >
             ×
@@ -1555,6 +1557,8 @@ function ChargeEditor({ lines, setLines }: any) {
             variant="ghost"
             size="sm"
             className="col-span-1"
+            aria-label="Remove line"
+            tooltip="Remove this line"
             onClick={() => setLines(lines.filter((_: any, i: number) => i !== index))}
           >
             ×

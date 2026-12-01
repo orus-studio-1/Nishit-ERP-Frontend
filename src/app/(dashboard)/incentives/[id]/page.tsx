@@ -165,7 +165,7 @@ export default function IncentiveSchemeDetailPage() {
     { key: 'actions', header: '', render: (s: IncentiveSlab) => canWrite || can('schemes', 'delete') ? (
       <div className="flex justify-end gap-2">
         {canWrite && <Button size="sm" variant="outline" onClick={() => setSlabDialog({ open: true, slab: s })}><Pencil className="mr-1 h-3.5 w-3.5" />Edit</Button>}
-        {can('schemes', 'delete') && <Button size="sm" variant="outline" onClick={() => deleteSlab(s)}><Trash2 className="h-3.5 w-3.5" /></Button>}
+        {can('schemes', 'delete') && <Button size="sm" variant="outline" onClick={() => deleteSlab(s)} aria-label="Delete slab" tooltip="Delete this slab"><Trash2 className="h-3.5 w-3.5" /></Button>}
       </div>
     ) : null },
   ];
