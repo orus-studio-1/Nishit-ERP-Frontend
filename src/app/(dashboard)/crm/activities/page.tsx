@@ -132,10 +132,10 @@ export default function ActivitiesPage() {
       render: (a: Activity) =>
         !['COMPLETED', 'CANCELLED'].includes(a.status) ? (
           <div className="flex justify-end gap-1" onClick={(event) => event.stopPropagation()}>
-            <Button size="sm" variant="outline" onClick={() => completeActivity(a)}>
+            <Button size="sm" variant="outline" onClick={() => completeActivity(a)} aria-label="Mark done" tooltip="Mark this activity as done">
               <Check className="h-3.5 w-3.5" />
             </Button>
-            <Button size="sm" variant="ghost" onClick={() => cancelActivity(a)}>
+            <Button size="sm" variant="ghost" onClick={() => cancelActivity(a)} aria-label="Cancel activity" tooltip="Cancel this activity">
               <XCircle className="h-3.5 w-3.5" />
             </Button>
           </div>

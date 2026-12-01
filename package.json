@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start -p 3000",
     "lint": "eslint",
-    "test": "node --experimental-strip-types --test src/lib/*.test.mjs"
+    "test": "node --experimental-strip-types --test src/lib/*.test.mjs",
+    "check:tooltips": "node --experimental-strip-types scripts/check-tooltips.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.4.0",

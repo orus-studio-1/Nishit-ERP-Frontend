@@ -30,11 +30,14 @@ const buttonVariants = cva(
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement>, VariantProps<typeof buttonVariants> {
   asChild?: boolean;
+  /** Short hover hint (see docs/TOOLTIPS.md). Common labels such as Save or Submit get one automatically. */
+  tooltip?: string;
+  tooltipSide?: 'top' | 'bottom' | 'left' | 'right';
 }
 
-const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(({ className, variant, size, asChild = false, ...props }, ref) => {
+const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(({ className, variant, size, asChild = false, tooltip, tooltipSide, ...props }, ref) => {
   const Comp = asChild ? Slot : 'button';
-  return <Comp className={cn(buttonVariants({ variant, size, className }))} ref={ref} {...props} />;
+  return <Comp className={cn(buttonVariants({ variant, size, className }))} ref={ref} data-tip={tooltip} data-tip-side={tooltipSide} {...props} />;
 });
 Button.displayName = 'Button';
 

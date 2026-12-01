@@ -344,7 +344,7 @@ function SchemeFormDialogForm({ scheme, onClose, onSaved }: SchemeFormDialogProp
                 <div key={i} className="rounded-md border border-[#e5e2dc] p-3">
                   <div className="mb-2 flex items-center justify-between">
                     <span className="text-xs font-semibold uppercase text-[#6b7280]">Slab {i + 1}</span>
-                    <Button type="button" size="sm" variant="ghost" onClick={() => setSlabs((s) => s.filter((_, j) => j !== i))}>
+                    <Button type="button" size="sm" variant="ghost" onClick={() => setSlabs((s) => s.filter((_, j) => j !== i))} aria-label="Remove slab" tooltip="Remove this slab">
                       <Trash2 className="h-3.5 w-3.5" />
                     </Button>
                   </div>

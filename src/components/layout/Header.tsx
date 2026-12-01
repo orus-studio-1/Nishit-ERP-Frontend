@@ -62,7 +62,7 @@ export function Header({ onMenuClick }: HeaderProps) {
   return (
     <header className="sticky top-0 z-30 flex h-[52px] items-center justify-between border-b border-[#e5e2dc] bg-white/95 px-4 backdrop-blur">
       <div className="flex items-center gap-3">
-        <button onClick={onMenuClick} className="rounded-md p-1.5 text-[#6b7280] hover:bg-[#eef3f5] hover:text-[#1f2937] lg:hidden">
+        <button onClick={onMenuClick} aria-label="Open menu" data-tip="Show the main menu" data-tip-side="bottom" className="rounded-md p-1.5 text-[#6b7280] hover:bg-[#eef3f5] hover:text-[#1f2937] lg:hidden">
           <Menu className="h-5 w-5" />
         </button>
         <div className="relative hidden sm:block">
@@ -76,11 +76,11 @@ export function Header({ onMenuClick }: HeaderProps) {
       </div>
 
       <div className="flex items-center gap-3">
-        <Link href="/audit-trail" aria-label="Audit Trail" title="Audit Trail" className="rounded-md p-1.5 text-[#6b7280] hover:bg-[#eef3f5] hover:text-[#1f2937]">
+        <Link href="/audit-trail" aria-label="Audit Trail" data-tip="Audit trail: who changed what, and when" data-tip-side="bottom" className="rounded-md p-1.5 text-[#6b7280] hover:bg-[#eef3f5] hover:text-[#1f2937]">
           <History className="h-5 w-5" />
         </Link>
         <div className="relative">
-          <button type="button" aria-label="Notifications" aria-expanded={notificationsOpen} onClick={toggleNotifications} className="relative rounded-md p-1.5 text-[#6b7280] hover:bg-[#eef3f5] hover:text-[#1f2937]">
+          <button type="button" aria-label="Notifications" data-tip={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : 'Notifications and alerts'} data-tip-side="bottom" aria-expanded={notificationsOpen} onClick={toggleNotifications} className="relative rounded-md p-1.5 text-[#6b7280] hover:bg-[#eef3f5] hover:text-[#1f2937]">
             <Bell className="h-5 w-5" />
             {unreadCount > 0 && <span className="absolute right-0 top-0 h-2 w-2 rounded-full bg-[#c3423f]" />}
           </button>
@@ -109,6 +109,8 @@ export function Header({ onMenuClick }: HeaderProps) {
         <div className="relative">
           <button
             onClick={() => { setUserMenuOpen(!userMenuOpen); setNotificationsOpen(false); }}
+            data-tip="Your account and sign out"
+            data-tip-side="bottom"
             className="flex items-center gap-2 rounded-md p-1 hover:bg-[#eef3f5]"
           >
             <div className="flex h-7 w-7 items-center justify-center rounded-md bg-[#2490ef]">

@@ -744,7 +744,7 @@ function DeliveryRows({ rows, products, warehouses = [], fromOrder = false, onCh
               value={row.quantity}
               onChange={(event) => update(index, { quantity: Number(event.target.value) })}
             />
-            {!fromOrder && <Button variant="ghost" size="icon" onClick={() => remove(index)}>
+            {!fromOrder && <Button variant="ghost" size="icon" aria-label="Remove line" tooltip="Remove this line" onClick={() => remove(index)}>
               <Trash2 className="h-4 w-4" />
             </Button>}
           </div>

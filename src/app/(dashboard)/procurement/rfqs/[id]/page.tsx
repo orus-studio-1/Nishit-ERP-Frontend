@@ -198,7 +198,7 @@ export default function ProcurementCasePage() {
                     <div className="flex items-center gap-2">
                       <StatusBadge status={row.status} />
                       {(row.status === 'PENDING' || row.status === 'INVITED') && rfq.status === 'DRAFT' && (
-                        <Button size="icon" variant="ghost" className="h-7 w-7 text-red-400 hover:text-red-600" onClick={() => removeSupplier(row.id, row.supplier.name)} disabled={busy === 'remove-supplier'}>
+                        <Button size="icon" variant="ghost" className="h-7 w-7 text-red-400 hover:text-red-600" onClick={() => removeSupplier(row.id, row.supplier.name)} disabled={busy === 'remove-supplier'} aria-label="Remove supplier" tooltip="Remove this supplier from the RFQ">
                           <Trash2 className="h-4 w-4" />
                         </Button>
                       )}
@@ -327,7 +327,7 @@ export default function ProcurementCasePage() {
                   <p className="p-4 text-sm text-gray-400 text-center">No suppliers found</p>
                 ) : (
                   filteredSuppliers.slice(0, 10).map(s => (
-                    <button key={s.id} className={`w-full p-3 text-left hover:bg-emerald-50 transition-colors ${selectedInviteSupplierId === s.id ? 'bg-emerald-50 border-l-2 border-emerald-500' : ''}`}
+                    <button key={s.id} data-tip="Choose this supplier to invite" className={`w-full p-3 text-left hover:bg-emerald-50 transition-colors ${selectedInviteSupplierId === s.id ? 'bg-emerald-50 border-l-2 border-emerald-500' : ''}`}
                       onClick={() => { setSelectedInviteSupplierId(s.id); setInviteEmail(s.email || ''); setInviteSearch(s.name); }}>
                       <p className="font-medium">{s.name}</p>
                       <p className="text-xs text-gray-500">{s.email || 'No email on file'}</p>
