@@ -20,13 +20,13 @@ export function Pagination({ page, totalPages, total, limit, onPageChange }: Pag
         Showing {start}–{end} of {total} results
       </p>
       <div className="flex items-center gap-2">
-        <Button variant="outline" size="sm" onClick={() => onPageChange(page - 1)} disabled={page <= 1}>
+        <Button variant="outline" size="sm" onClick={() => onPageChange(page - 1)} disabled={page <= 1} aria-label="Previous page" tooltip="Previous page">
           <ChevronLeft className="h-4 w-4" />
         </Button>
         <span className="text-sm text-gray-600 px-2">
           Page {page} of {totalPages}
         </span>
-        <Button variant="outline" size="sm" onClick={() => onPageChange(page + 1)} disabled={page >= totalPages}>
+        <Button variant="outline" size="sm" onClick={() => onPageChange(page + 1)} disabled={page >= totalPages} aria-label="Next page" tooltip="Next page">
           <ChevronRight className="h-4 w-4" />
         </Button>
       </div>

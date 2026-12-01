@@ -10,12 +10,14 @@ interface StatsCardProps {
   iconColor?: string;
   iconBg?: string;
   trend?: { value: number; label: string };
+  /** Short explanation of the figure, shown on hover. */
+  tip?: string;
 }
 
-export function StatsCard({ title, value, subtitle, icon: Icon, iconColor = 'text-blue-600', iconBg = 'bg-blue-50', trend }: StatsCardProps) {
+export function StatsCard({ title, value, subtitle, icon: Icon, iconColor = 'text-blue-600', iconBg = 'bg-blue-50', trend, tip }: StatsCardProps) {
   return (
     <Card className="transition hover:border-[#d5d0c8] hover:shadow-[0_4px_14px_rgba(16,24,40,0.06)]">
-      <CardContent className="p-4">
+      <CardContent className="p-4" data-tip={tip}>
         <div className="flex items-center justify-between">
           <div className="min-w-0">
             <p className="truncate text-xs font-medium uppercase text-[#7c8591]">{title}</p>

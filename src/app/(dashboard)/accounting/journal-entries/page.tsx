@@ -456,6 +456,8 @@ export default function JournalEntriesPage() {
                       variant="ghost"
                       size="sm"
                       className="h-8 w-8 p-0 text-red-500"
+                      aria-label="Remove line"
+                      tooltip="Remove this line"
                       onClick={() => setLines(lines.filter((_, i) => i !== idx))}
                     >
                       ×

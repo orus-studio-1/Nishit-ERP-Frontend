@@ -297,7 +297,7 @@ export function LineItemGrid({ value, onChange, currency = 'INR', readOnly = fal
                 </td>
                 <td className="border-b border-[#f0ede8] px-2 py-1.5 text-right font-semibold">{formatCurrency(row.total, currency)}</td>
                 <td className="border-b border-[#f0ede8] px-2 py-1.5">
-                  <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-[#c3423f] opacity-0 group-hover:opacity-100" disabled={rows.length === 1} onClick={() => removeRow(index)}>
+                  <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-[#c3423f] opacity-0 group-hover:opacity-100" disabled={rows.length === 1} aria-label="Remove line" tooltip="Remove this line" onClick={() => removeRow(index)}>
                     <Trash2 className="h-4 w-4" />
                   </Button>
                 </td>

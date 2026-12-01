@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { ChevronDown, ChevronRight, X } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { cn } from '@/lib/utils';
+import { GROUP_TIPS, NAV_TIPS } from '@/lib/tooltips';
 import { inferredPermission, navItems, type NavItem } from './sidebarNav';
 
 interface SidebarProps {
@@ -49,6 +50,9 @@ function NavItemComponent({ item, activeHref, depth = 0 }: { item: NavItem; acti
       <div>
         <button
           onClick={() => setIsExpanded(!isExpanded)}
+          data-tip={GROUP_TIPS[item.label]}
+          data-tip-side="right"
+          aria-expanded={isExpanded}
           className={cn(
             'w-full flex items-center justify-between rounded-md px-2.5 py-1.5 text-sm transition-colors',
             'text-[#4b5563] hover:bg-[#eef3f5] hover:text-[#1f2937]',
@@ -75,6 +79,8 @@ function NavItemComponent({ item, activeHref, depth = 0 }: { item: NavItem; acti
   return (
     <Link
       href={item.href!}
+      data-tip={NAV_TIPS[item.href!]}
+      data-tip-side="right"
       className={cn(
         'flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm transition-colors',
         isActive
@@ -126,7 +132,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
             </div>
           </div>
           {onClose && (
-            <button onClick={onClose} className="text-[#7c8591] hover:text-[#1f2937] lg:hidden">
+            <button onClick={onClose} aria-label="Close menu" data-tip="Hide the menu" className="text-[#7c8591] hover:text-[#1f2937] lg:hidden">
               <X className="h-5 w-5" />
             </button>
           )}

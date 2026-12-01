@@ -424,6 +424,8 @@ export default function AssignmentRulesPage() {
                 <Button
                   variant="ghost"
                   size="icon"
+                  aria-label="Edit rule"
+                  tooltip="Edit this rule"
                   onClick={(e) => {
                     e.stopPropagation();
                     edit(rule);
@@ -434,6 +436,8 @@ export default function AssignmentRulesPage() {
                 <Button
                   variant="ghost"
                   size="icon"
+                  aria-label="Delete rule"
+                  tooltip="Delete this rule"
                   onClick={(e) => {
                     e.stopPropagation();
                     remove(rule.id);
@@ -512,6 +516,7 @@ function ToggleActive({ checked, onChange }: { checked: boolean; onChange: (valu
     <button
       type="button"
       onClick={() => onChange(!checked)}
+      data-tip={checked ? 'Rule is on; click to switch it off' : 'Rule is off; click to switch it on'}
       className={`flex h-8 w-full items-center justify-between rounded-md border px-3 text-sm ${
         checked
           ? 'border-green-200 bg-green-50 text-green-700'

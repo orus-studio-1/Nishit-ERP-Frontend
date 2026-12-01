@@ -6,6 +6,8 @@ import { Sidebar } from '@/components/layout/Sidebar';
 import { Header } from '@/components/layout/Header';
 import { useAuth } from '@/contexts/AuthContext';
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
+import { TooltipProvider } from '@/contexts/TooltipContext';
+import { TooltipLayer } from '@/components/ui/tooltip-layer';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -29,6 +31,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   if (!user || !token) return null;
 
   return (
+    <TooltipProvider>
     <div className="flex h-screen overflow-hidden desk-surface">
       <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
       <div className="flex-1 flex flex-col overflow-hidden">
@@ -38,5 +41,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </main>
       </div>
     </div>
+    <TooltipLayer />
+    </TooltipProvider>
   );
 }
