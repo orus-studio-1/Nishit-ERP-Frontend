@@ -144,6 +144,7 @@ export interface Product {
   allowNegativeStock?: boolean;
   hasBatchNo?: boolean;
   hasSerialNo?: boolean;
+  receiptInspectionRequired?: boolean;
   reorderLevel?: number;
   reorderQty?: number;
   brand?: string;
