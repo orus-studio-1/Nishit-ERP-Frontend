@@ -28,6 +28,9 @@ export default function ProcurementCasePage() {
   const { id } = useParams<{ id: string }>();
   const [data, setData] = useState<Row>();
   const [loading, setLoading] = useState(true), [busy, setBusy] = useState('');
+  // PU-004: side-by-side comparison; one supplier offer is chosen per RFQ item.
+  const [comparison, setComparison] = useState<Row[]>([]);
+  const [picks, setPicks] = useState<Record<string, string>>({});
 
   // Quote dialog
   const [quoteOpen, setQuoteOpen] = useState(false);
@@ -49,6 +52,13 @@ export default function ProcurementCasePage() {
     try { const response = await api.get(`/procurement/rfqs/${id}/workspace`); setData(response.data?.data); }
     catch (err) { showApiError(err, 'Could not load procurement case'); }
     finally { setLoading(false); }
+    try {
+      const compared = await api.get(`/procurement/rfqs/${id}/comparison`);
+      const rows: Row[] = compared.data?.data?.rows || [];
+      setComparison(rows);
+      // Preselect the offer with the lowest landed cost for each item.
+      setPicks(Object.fromEntries(rows.filter(r => r.offers?.length).map(r => [r.rfqItem.id, [...r.offers].sort((a: Row, b: Row) => num(a.landedUnitCost) - num(b.landedUnitCost))[0].supplierQuotationItemId])));
+    } catch { setComparison([]); }
   }, [id]);
 
   const loadSuppliers = useCallback(async () => {
@@ -66,6 +76,26 @@ export default function ProcurementCasePage() {
   };
 
   const rfq = data?.rfq;
+
+  async function createPoFromSelection() {
+    const selections = comparison.filter(r => picks[r.rfqItem.id]).map(r => {
+      const offer = r.offers.find((o: Row) => o.supplierQuotationItemId === picks[r.rfqItem.id]);
+      return { rfqItemId: r.rfqItem.id, supplierQuotationId: offer.supplierQuotationId, supplierQuotationItemId: offer.supplierQuotationItemId, quantity: num(r.rfqItem.quantity) };
+    });
+    if (!selections.length) return toast.error('Select a supplier for at least one item');
+    const suppliers = new Set(selections.map(sel => comparison.flatMap(r => r.offers).find((o: Row) => o.supplierQuotationItemId === sel.supplierQuotationItemId)?.supplier));
+    if (!confirm(`Create ${suppliers.size === 1 ? 'a purchase order' : `${suppliers.size} purchase orders`} for ${[...suppliers].join(', ')}? The other quotations will be marked rejected.`)) return;
+    setBusy('select');
+    try {
+      await api.post(`/procurement/rfqs/${id}/selections`, { selections });
+      await api.post(`/procurement/rfqs/${id}/generate-purchase-orders`, {});
+      showApiSuccess('Supplier selected and draft purchase order created');
+      await load();
+    } catch (err) {
+      showApiError(err, 'Could not create the purchase order');
+      await load();
+    } finally { setBusy(''); }
+  }
   const stageIndex = ['RFQ_DRAFT','AWAITING_QUOTES','QUOTATIONS','SELECTED','ORDERED','RECEIVING','COMPLETED'].indexOf(data?.stage);
   const quoteTotal = useMemo(() => quoteLines.reduce((sum, line) => sum + num(line.quantity) * num(line.rate) * (1 - num(line.discount) / 100) * (1 + num(line.taxRate) / 100), 0) + num(quote.shippingAmount) - num(quote.discount), [quoteLines, quote]);
 
@@ -151,6 +181,7 @@ export default function ProcurementCasePage() {
         <TabsList className="h-auto flex-wrap">
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="quotes">Supplier quotations ({data.quotes.length})</TabsTrigger>
+          <TabsTrigger value="compare">Compare &amp; select</TabsTrigger>
           <TabsTrigger value="orders">Orders &amp; receipts</TabsTrigger>
           <TabsTrigger value="communications">Communications ({data.communications.length})</TabsTrigger>
           <TabsTrigger value="audit">Audit history</TabsTrigger>
@@ -224,6 +255,55 @@ export default function ProcurementCasePage() {
             </Card>
           ))}
           {!data.quotes.length && <Empty text='No supplier quotations recorded yet. Use "Record supplier quotation" to add one.' />}
+        </TabsContent>
+
+        {/* Compare & select */}
+        <TabsContent value="compare" className="mt-4 space-y-4">
+          {rfq?.selectionStatus === 'PO_CREATED' && (
+            <div className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">A supplier has been selected and the purchase order created. See <b>Orders &amp; receipts</b>.</div>
+          )}
+          {rfq?.selectionStatus === 'PENDING_APPROVAL' && (
+            <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">The supplier selection is waiting for approval. The purchase order is created once it is approved.</div>
+          )}
+          {comparison.map((row: Row) => {
+            const offers = [...(row.offers || [])].sort((a: Row, b: Row) => num(a.landedUnitCost) - num(b.landedUnitCost));
+            return (
+              <Card key={row.rfqItem.id}>
+                <CardHeader>
+                  <CardTitle>{row.rfqItem.product?.name || row.rfqItem.description || 'Item'}</CardTitle>
+                  <CardDescription>Requested quantity {num(row.rfqItem.quantity)} {row.rfqItem.uom || ''} · choose one supplier</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  {!offers.length ? <p className="text-sm text-gray-500">No submitted quotation covers this item yet.</p> : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-sm">
+                        <thead><tr className="border-b text-left text-xs uppercase text-gray-500"><th className="p-2">Select</th><th className="p-2">Supplier</th><th className="p-2 text-right">Rate</th><th className="p-2 text-right">Tax %</th><th className="p-2 text-right">Freight</th><th className="p-2 text-right">Lead time</th><th className="p-2 text-right">Landed unit cost</th></tr></thead>
+                        <tbody>
+                          {offers.map((offer: Row, index: number) => (
+                            <tr key={offer.supplierQuotationItemId} className={`border-b ${picks[row.rfqItem.id] === offer.supplierQuotationItemId ? 'bg-blue-50' : ''}`}>
+                              <td className="p-2"><input type="radio" name={`pick-${row.rfqItem.id}`} aria-label={`Select ${offer.supplier}`} disabled={rfq?.selectionStatus === 'PO_CREATED'} checked={picks[row.rfqItem.id] === offer.supplierQuotationItemId} onChange={() => setPicks({ ...picks, [row.rfqItem.id]: offer.supplierQuotationItemId })} /></td>
+                              <td className="p-2 font-medium">{offer.supplier}{index === 0 && offers.length > 1 && <Badge variant="outline" className="ml-2 border-emerald-300 text-emerald-700">Lowest</Badge>}</td>
+                              <td className="p-2 text-right">{formatCurrency(num(offer.rate), 'INR')}</td>
+                              <td className="p-2 text-right">{num(offer.taxRate)}</td>
+                              <td className="p-2 text-right">{formatCurrency(num(offer.freight), 'INR')}</td>
+                              <td className="p-2 text-right">{offer.leadTimeDays != null ? `${offer.leadTimeDays} days` : '\u2014'}</td>
+                              <td className="p-2 text-right font-semibold">{formatCurrency(num(offer.landedUnitCost), 'INR')}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            );
+          })}
+          {!comparison.length && <Empty text="Submit at least one supplier quotation to compare offers." />}
+          {comparison.some(r => r.offers?.length) && rfq?.selectionStatus !== 'PO_CREATED' && (
+            <div className="flex justify-end">
+              <Button onClick={createPoFromSelection} disabled={busy === 'select'}><ShoppingCart className="mr-2 h-4 w-4" />Select and create purchase order</Button>
+            </div>
+          )}
         </TabsContent>
 
         {/* Orders & Receipts */}

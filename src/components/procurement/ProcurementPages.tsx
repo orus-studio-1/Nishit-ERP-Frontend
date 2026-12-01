@@ -37,6 +37,10 @@ import { Textarea } from '@/components/ui/textarea';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import { showApiError, showApiSuccess } from '@/lib/apiError';
 
+// Procurement API rows are loosely typed in this file.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type ApiRow = any;
+
 export type ProcurementKind =
   | 'dashboard'
   | 'material-requests'
@@ -168,6 +172,7 @@ export function ProcurementPage({ kind }: { kind: ProcurementKind }) {
   const [receipts, setReceipts] = useState<any[]>([]);
   const [invoices, setInvoices] = useState<any[]>([]);
   const [warehouses, setWarehouses] = useState<any[]>([]);
+  const [projects, setProjects] = useState<ApiRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -194,9 +199,17 @@ export function ProcurementPage({ kind }: { kind: ProcurementKind }) {
       if (common[3].status === 'fulfilled') setReceipts(common[3].value.data?.data?.items || []);
       if (common[4].status === 'fulfilled') setInvoices(common[4].value.data?.data?.items || []);
       if (common[5].status === 'fulfilled') setWarehouses(common[5].value.data?.data || []);
+      if (kind === 'material-requests') {
+        try {
+          const projectRes = await api.get('/projects', { params: { limit: 200 } });
+          setProjects(projectRes.data?.data?.items || []);
+        } catch {
+          setProjects([]);
+        }
+      }
 
       const res = await api.get(meta.endpoint, {
-        params: kind === 'settings' || kind === 'dashboard' || kind === 'tracker' ? undefined : { limit: 100 },
+        params: kind === 'settings' ? { _: Date.now() } : kind === 'dashboard' || kind === 'tracker' ? undefined : { limit: 100 },
       });
       if (kind === 'dashboard') setDashboard(res.data?.data);
       else if (kind === 'settings') setSettings(res.data?.data);
@@ -234,6 +247,28 @@ export function ProcurementPage({ kind }: { kind: ProcurementKind }) {
       const validLines = lines.filter((l) => l.productId && Number(l.quantity) > 0);
       if (!validLines.length) {
         toast.error('Please add at least one line item with a selected product and quantity > 0');
+        return;
+      }
+    }
+
+    if (kind === 'material-requests') {
+      if (form.source === 'PROJECT' && !form.projectId) {
+        toast.error('Choose the project for a project material request');
+        return;
+      }
+      if (form.type === 'TRANSFER' && lines.some((l: ApiRow) => l.productId && !l.warehouseId)) {
+        toast.error('A transfer request needs a target warehouse on every line');
+        return;
+      }
+    }
+
+    if (kind === 'quality-inspections') {
+      if (!form.purchaseReceiptId || !form.productId) {
+        toast.error('Choose the purchase receipt and the product to inspect');
+        return;
+      }
+      if (!(Number(form.inspectedQty) > 0)) {
+        toast.error('Inspected quantity must be greater than zero');
         return;
       }
     }
@@ -295,6 +330,38 @@ export function ProcurementPage({ kind }: { kind: ProcurementKind }) {
       setPoOperationForm(operation === 'receive-goods' ? { warehouseId: '', vehicleNo: '', challanNo: '', invoiceReference: '' } : operation === 'dispatch' ? { trackingReference: '', carrier: row.carrier || '', estimatedArrivalAt: '' } : { reason: '', estimatedArrivalAt: '' });
       return;
     }
+    if (kind === 'purchase-orders' && operation === 'delete') {
+      if (!confirm(`Delete draft purchase order ${row.orderNo}? This cannot be undone.`)) return;
+      try {
+        await api.delete(`/procurement/purchase-orders/${row.id}`);
+        showApiSuccess('Purchase order deleted');
+        load();
+      } catch (err: ApiRow) { showApiError(err, 'Delete failed'); }
+      return;
+    }
+    if (kind === 'purchase-orders' && operation === 'cancel') {
+      const reason = prompt(`Cancel purchase order ${row.orderNo}? Enter the reason:`);
+      if (reason === null) return;
+      if (!reason.trim()) { toast.error('A cancellation reason is required'); return; }
+      try {
+        await api.post(`/procurement/purchase-orders/${row.id}/cancel`, { reason: reason.trim() });
+        showApiSuccess('Purchase order cancelled');
+        load();
+      } catch (err: ApiRow) { showApiError(err, 'Cancel failed'); }
+      return;
+    }
+    if (kind === 'purchase-invoices' && operation === 'approve-exception') {
+      const exceptions = (row.match?.explanation?.exceptions || []).map((e: ApiRow) => e.explanation).join('; ');
+      const reason = prompt(`Approve the three-way match exception for ${row.invoiceNo}?${exceptions ? `\n\nExceptions: ${exceptions}` : ''}\n\nEnter the approval reason:`);
+      if (reason === null) return;
+      if (!reason.trim()) { toast.error('An approval reason is required'); return; }
+      try {
+        await api.post(`/procurement/three-way-matches/${row.matchId}/approve-exception`, { reason: reason.trim() });
+        showApiSuccess('Match exception approved. The invoice can now be submitted.');
+        load();
+      } catch (err: ApiRow) { showApiError(err, 'Approval failed'); }
+      return;
+    }
     // Handle payment-terms edit/delete
     if (kind === 'payment-terms') {
       if (operation === 'edit-pt') {
@@ -354,6 +421,8 @@ export function ProcurementPage({ kind }: { kind: ProcurementKind }) {
       } else {
         if (operation === 'dispatch' && !poOperationForm.trackingReference?.trim()) return toast.error('Tracking / LR reference is required');
         if (operation === 'delay-follow-up' && !poOperationForm.reason?.trim()) return toast.error('Delay reason is required');
+        if (operation === 'delay-follow-up' && !poOperationForm.estimatedArrivalAt) return toast.error('Revised ETA is required');
+        if (operation === 'delay-follow-up' && poOperationForm.estimatedArrivalAt < today()) return toast.error('Revised ETA cannot be in the past');
         await api.post(`/procurement/purchase-orders/${row.id}/${operation}`, poOperationForm);
         showApiSuccess(operation === 'dispatch' ? 'Goods-in-transit details saved' : 'Supplier delay follow-up recorded');
       }
@@ -385,7 +454,25 @@ export function ProcurementPage({ kind }: { kind: ProcurementKind }) {
         title={meta.title}
         description={meta.description}
         action={{ label: `New ${singular(meta.title)}`, onClick: () => setOpen(true), icon: Plus }}
-      />
+      >
+        {kind === 'material-requests' && (
+          <Button
+            variant="outline"
+            onClick={async () => {
+              try {
+                const res = await api.post('/procurement/material-requests/from-reorder');
+                showApiSuccess(res.data?.message || 'Reorder material requests checked');
+                load();
+              } catch (err: ApiRow) {
+                showApiError(err, 'Could not create reorder requests');
+              }
+            }}
+          >
+            <RefreshCw className="mr-2 h-4 w-4" />
+            Create from reorder levels
+          </Button>
+        )}
+      </PageHeader>
       <DataTable
         data={rows}
         isLoading={loading}
@@ -439,6 +526,7 @@ export function ProcurementPage({ kind }: { kind: ProcurementKind }) {
               receipts={receipts}
               invoices={invoices}
               warehouses={warehouses}
+              projects={projects}
               setLines={setLines}
             />
             {needsLines(kind) && (
@@ -447,6 +535,7 @@ export function ProcurementPage({ kind }: { kind: ProcurementKind }) {
                 lines={lines}
                 setLines={setLines}
                 products={products}
+                warehouses={warehouses}
                 total={total}
                 currency={form.currency || 'INR'}
               />
@@ -471,7 +560,7 @@ export function ProcurementPage({ kind }: { kind: ProcurementKind }) {
         <DialogContent className="max-w-2xl"><DialogHeader><DialogTitle>{poOperation?.operation === 'dispatch' ? 'Record Goods in Transit' : poOperation?.operation === 'receive-goods' ? 'Gate Entry and Goods Receipt' : 'Supplier Delay Follow-up'}</DialogTitle></DialogHeader>{poOperation && <div className="space-y-4"><div className="rounded-lg border bg-gray-50 p-3 text-sm"><span className="font-mono font-semibold">{poOperation.row.poNo}</span><span className="text-gray-500"> · {poOperation.row.supplier?.name}</span></div>
           {poOperation.operation === 'receive-goods' && <><div className="space-y-1.5"><Label>Receiving warehouse *</Label><Select value={poOperationForm.warehouseId || ''} onValueChange={(warehouseId) => setPoOperationForm({ ...poOperationForm, warehouseId })}><SelectTrigger><SelectValue placeholder="Select receiving warehouse" /></SelectTrigger><SelectContent>{warehouses.map(w => <SelectItem value={w.id} key={w.id}>{w.name}</SelectItem>)}</SelectContent></Select></div><div className="grid gap-3 sm:grid-cols-3">{[['Vehicle number', 'vehicleNo'], ['Challan number', 'challanNo'], ['Supplier invoice', 'invoiceReference']].map(([label, key]) => <div className="space-y-1.5" key={key}><Label>{label}</Label><Input value={poOperationForm[key] || ''} onChange={e => setPoOperationForm({ ...poOperationForm, [key]: e.target.value })} /></div>)}</div><div className="rounded-lg border"><div className="grid grid-cols-[1fr_100px] bg-gray-50 p-2 text-xs font-semibold uppercase text-gray-500"><span>Item</span><span>Open quantity</span></div>{poOperation.row.items?.map((item: any) => <div className="grid grid-cols-[1fr_100px] border-t p-2 text-sm" key={item.id}><span>{item.product?.name || item.description}</span><span>{Math.max(0, Number(item.quantity) - Number(item.receivedQty || 0) - Number(item.shortClosedQty || 0))}</span></div>)}</div></>}
           {poOperation.operation === 'dispatch' && <div className="grid gap-3 sm:grid-cols-2">{[['Tracking / LR reference *', 'trackingReference'], ['Carrier / transporter', 'carrier'], ['Estimated arrival', 'estimatedArrivalAt']].map(([label, key]) => <div className="space-y-1.5" key={key}><Label>{label}</Label><Input type={key === 'estimatedArrivalAt' ? 'date' : 'text'} value={poOperationForm[key] || ''} onChange={e => setPoOperationForm({ ...poOperationForm, [key]: e.target.value })} /></div>)}</div>}
-          {poOperation.operation === 'delay-follow-up' && <div className="grid gap-3 sm:grid-cols-2"><div className="space-y-1.5"><Label>Reason / follow-up note *</Label><Input value={poOperationForm.reason || ''} onChange={e => setPoOperationForm({ ...poOperationForm, reason: e.target.value })} /></div><div className="space-y-1.5"><Label>Revised ETA</Label><Input type="date" value={poOperationForm.estimatedArrivalAt || ''} onChange={e => setPoOperationForm({ ...poOperationForm, estimatedArrivalAt: e.target.value })} /></div></div>}
+          {poOperation.operation === 'delay-follow-up' && <div className="grid gap-3 sm:grid-cols-2"><div className="space-y-1.5"><Label>Reason / follow-up note *</Label><Input value={poOperationForm.reason || ''} onChange={e => setPoOperationForm({ ...poOperationForm, reason: e.target.value })} /></div><div className="space-y-1.5"><Label>Revised ETA *</Label><Input type="date" min={today()} value={poOperationForm.estimatedArrivalAt || ''} onChange={e => setPoOperationForm({ ...poOperationForm, estimatedArrivalAt: e.target.value })} /></div></div>}
           <div className="flex justify-end gap-2"><Button variant="outline" onClick={() => setPoOperation(null)}>Cancel</Button><Button onClick={submitPoOperation}>{poOperation.operation === 'receive-goods' ? 'Create Gate Entry & GRN' : 'Save'}</Button></div></div>}</DialogContent>
       </Dialog>
     </div>
@@ -514,16 +603,25 @@ function ProcurementDashboard({ meta, data, loading }: any) {
   );
 }
 
+// Decimal settings arrive as strings ("20.0000"); convert them so the inputs always show the saved value.
+const numericSettingKeys = ['overReceiptAllowancePercent', 'overBillingAllowancePercent', 'rateTolerancePercent', 'quantityTolerancePercent', 'taxTolerancePercent', 'msmePaymentDays'];
+function normaliseSettings(value: ApiRow) {
+  const next = { ...(value || {}) };
+  for (const key of numericSettingKeys) if (next[key] !== undefined && next[key] !== null) next[key] = Number(next[key]);
+  return next;
+}
+
 function BuyingSettings({ data, reload }: any) {
   const [form, setForm] = useState<any>({});
   const [isSaving, setIsSaving] = useState(false);
 
-  useEffect(() => setForm(data || {}), [data]);
+  useEffect(() => setForm(normaliseSettings(data)), [data]);
 
   async function save() {
     setIsSaving(true);
     try {
-      await api.patch('/procurement/settings', form);
+      const res = await api.patch('/procurement/settings', form);
+      if (res.data?.data) setForm(normaliseSettings(res.data.data));
       showApiSuccess('Buying settings saved successfully');
       reload();
     } catch (err: any) {
@@ -547,14 +645,16 @@ function BuyingSettings({ data, reload }: any) {
         <Field label="Over Receipt Allowance %">
           <Input
             type="number"
-            value={form.overReceiptAllowancePercent || 0}
+            min="0"
+            value={form.overReceiptAllowancePercent ?? 0}
             onChange={(e) => setForm({ ...form, overReceiptAllowancePercent: Number(e.target.value) })}
           />
         </Field>
         <Field label="Over Billing Allowance %">
           <Input
             type="number"
-            value={form.overBillingAllowancePercent || 0}
+            min="0"
+            value={form.overBillingAllowancePercent ?? 0}
             onChange={(e) => setForm({ ...form, overBillingAllowancePercent: Number(e.target.value) })}
           />
         </Field>
@@ -799,9 +899,56 @@ function Tracker({ rows, loading }: any) {
     </div>
   );
 }
-function DocumentFields({ kind, form, setForm, suppliers, products, orders, receipts, invoices, warehouses, setLines }: any) {
+function DocumentFields({ kind, form, setForm, suppliers, products, orders, receipts, invoices, warehouses, projects = [], setLines }: ApiRow) {
+  const inspectionReceipt = kind === 'quality-inspections' ? receipts.find((r: ApiRow) => r.id === form.purchaseReceiptId) : null;
+  const inspectionProducts = inspectionReceipt
+    ? Array.from(new Map((inspectionReceipt.items || []).map((item: ApiRow) => [item.productId, item])).values()) as ApiRow[]
+    : [];
   return (
     <div className="grid gap-3 rounded-md border border-[#e5e2dc] bg-[#fbfaf8] p-3 md:grid-cols-4">
+      {kind === 'material-requests' && (
+        <>
+          <div className="space-y-1.5">
+            <Label>Type *</Label>
+            <Select value={form.type || 'PURCHASE'} onValueChange={(v) => setForm({ ...form, type: v })}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="PURCHASE">Purchase</SelectItem>
+                <SelectItem value="TRANSFER">Transfer</SelectItem>
+                <SelectItem value="MANUFACTURE">Manufacture</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Source *</Label>
+            <Select value={form.source || 'MANUAL'} onValueChange={(v) => setForm({ ...form, source: v, projectId: v === 'PROJECT' ? form.projectId : undefined })}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="MANUAL">Manual</SelectItem>
+                <SelectItem value="REORDER">Reorder</SelectItem>
+                <SelectItem value="PROJECT">Project</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          {form.source === 'PROJECT' && (
+            <div className="space-y-1.5">
+              <Label>Project *</Label>
+              <Select value={form.projectId || ''} onValueChange={(v) => setForm({ ...form, projectId: v })}>
+                <SelectTrigger><SelectValue placeholder="Select project" /></SelectTrigger>
+                <SelectContent searchable searchPlaceholder="Search projects…">
+                  {projects.length === 0 ? (
+                    <SelectEmptyState message="No projects found" linkHref="/projects" linkText="Create Project" />
+                  ) : (
+                    projects.map((project: ApiRow) => (
+                      <SelectItem key={project.id} value={project.id}>{project.name}</SelectItem>
+                    ))
+                  )}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+        </>
+      )}
       {usesSupplier(kind) && (
         <div className="space-y-1.5">
           <Label>Supplier *</Label>
@@ -1221,9 +1368,8 @@ function DocumentFields({ kind, form, setForm, suppliers, products, orders, rece
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="VALUE">VALUE</SelectItem>
-                <SelectItem value="QUANTITY">QUANTITY</SelectItem>
-                <SelectItem value="WEIGHT">WEIGHT</SelectItem>
+                <SelectItem value="VALUE">By value (qty × rate)</SelectItem>
+                <SelectItem value="QUANTITY">By quantity</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -1232,10 +1378,14 @@ function DocumentFields({ kind, form, setForm, suppliers, products, orders, rece
       {kind === 'quality-inspections' && (
         <>
           <div className="space-y-1.5">
-            <Label>Purchase Receipt</Label>
+            <Label>Purchase Receipt *</Label>
             <Select
               value={form.purchaseReceiptId || ''}
-              onValueChange={(v) => setForm({ ...form, purchaseReceiptId: v })}
+              onValueChange={(v) => {
+                const receipt = receipts.find((r: ApiRow) => r.id === v);
+                const productIds = Array.from(new Set((receipt?.items || []).map((item: ApiRow) => item.productId)));
+                setForm({ ...form, purchaseReceiptId: v, productId: productIds.length === 1 ? productIds[0] : undefined });
+              }}
             >
               <SelectTrigger>
                 <SelectValue placeholder="Select receipt" />
@@ -1257,27 +1407,30 @@ function DocumentFields({ kind, form, setForm, suppliers, products, orders, rece
               </SelectContent>
             </Select>
           </div>
-          <Field label="Inspected Qty">
+          <div className="space-y-1.5">
+            <Label>Product *</Label>
+            <Select value={form.productId || ''} onValueChange={(v) => setForm({ ...form, productId: v })} disabled={!inspectionReceipt}>
+              <SelectTrigger><SelectValue placeholder={inspectionReceipt ? 'Select product' : 'Choose a receipt first'} /></SelectTrigger>
+              <SelectContent>
+                {inspectionProducts.map((item: ApiRow) => (
+                  <SelectItem key={item.productId} value={item.productId}>
+                    {item.product?.sku ? `${item.product.sku} - ` : ''}{item.product?.name || item.description || 'Product'} (received {Number(item.receivedQty || 0)})
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <Field label="Inspected Qty *">
             <Input
               type="number"
+              min="0"
               value={form.inspectedQty || 0}
               onChange={(e: any) => setForm({ ...form, inspectedQty: Number(e.target.value) })}
             />
           </Field>
-          <Field label="Accepted Qty">
-            <Input
-              type="number"
-              value={form.acceptedQty || 0}
-              onChange={(e: any) => setForm({ ...form, acceptedQty: Number(e.target.value) })}
-            />
-          </Field>
-          <Field label="Rejected Qty">
-            <Input
-              type="number"
-              value={form.rejectedQty || 0}
-              onChange={(e: any) => setForm({ ...form, rejectedQty: Number(e.target.value) })}
-            />
-          </Field>
+          <p className="text-xs text-[#7c8591] md:col-span-4">
+            Accepted, rejected and deviation quantities are recorded when you complete the inspection.
+          </p>
         </>
       )}
       {dateField(kind) && (
@@ -1419,7 +1572,7 @@ function PaymentTermEditor({ lines, setLines }: any) {
   );
 }
 
-function LineEditor({ kind, lines, setLines, products, total, currency }: any) {
+function LineEditor({ kind, lines, setLines, products, warehouses = [], total, currency }: ApiRow) {
   return (
     <div className="space-y-3 rounded-md border border-[#e5e2dc] bg-white p-3">
       <div className="flex items-center justify-between">
@@ -1484,6 +1637,14 @@ function LineEditor({ kind, lines, setLines, products, total, currency }: any) {
           >
             <X className="h-4 w-4" />
           </Button>
+          {kind === 'material-requests' && <div className="grid gap-3 border-t pt-3 md:col-span-12 sm:grid-cols-3">
+            <div className="space-y-1"><Label className="text-xs">Target warehouse</Label>
+              <Select value={line.warehouseId || ''} onValueChange={(v) => updateLine(lines, setLines, index, { warehouseId: v })}>
+                <SelectTrigger className="h-8 bg-white text-xs"><SelectValue placeholder="Select warehouse" /></SelectTrigger>
+                <SelectContent>{warehouses.map((w: ApiRow) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+          </div>}
           {kind === 'purchase-receipts' && <div className="grid gap-3 border-t pt-3 md:col-span-12 sm:grid-cols-2">
             <div className="space-y-1"><Label className="text-xs">Internal Batch No {products.find((p: any) => p.id === line.productId)?.hasBatchNo ? '*' : ''}</Label><Input aria-label="Batch number" className="h-8 bg-white" placeholder="e.g. BATCH-001" value={line.batchNo || ''} onChange={(e: any) => updateLine(lines, setLines, index, { batchNo: e.target.value })} /></div>
             <div className="space-y-1"><Label className="text-xs">Supplier Batch</Label><Input aria-label="Supplier batch" className="h-8 bg-white" placeholder="Optional" value={line.supplierBatchNo || ''} onChange={(e: any) => updateLine(lines, setLines, index, { supplierBatchNo: e.target.value })} /></div>
@@ -1586,7 +1747,7 @@ function updateLine(lines: any[], setLines: any, index: number, patch: any) {
 
 function defaultForm(kind: ProcurementKind) {
   const base: any = { date: today(), currency: 'INR', exchangeRate: 1 };
-  if (kind === 'material-requests') return { requiredBy: today(), source: 'MANUAL' };
+  if (kind === 'material-requests') return { requiredBy: today(), type: 'PURCHASE', source: 'MANUAL' };
   if (kind === 'rfqs') return { validUntil: today() };
   if (kind === 'supplier-quotations') return { ...base, vendorDocumentDetails: {} };
   if (kind === 'blanket-purchase-orders') return { validFrom: today(), validTo: today(), currency: 'INR' };
@@ -1637,6 +1798,8 @@ function columnsFor(kind: ProcurementKind, status: (id: string, value: string) =
   if (kind === 'material-requests')
     return [
       { key: 'requestNo', header: 'Request #' },
+      { key: 'type', header: 'Type', render: (r: ApiRow) => titleCase(r.type) },
+      { key: 'source', header: 'Source', render: (r: ApiRow) => r.source === 'PROJECT' && r.project?.name ? `Project · ${r.project.name}` : titleCase(r.source) },
       { key: 'status', header: 'Status', render: (r: any) => <StatusBadge status={r.status} /> },
       { key: 'requiredBy', header: 'Required By', render: (r: any) => (r.requiredBy ? formatDate(r.requiredBy) : '-') },
       { key: 'items', header: 'Items', render: (r: any) => r.items?.length || 0 },
@@ -1695,6 +1858,20 @@ function columnsFor(kind: ProcurementKind, status: (id: string, value: string) =
       { key: 'invoiceNo', header: 'Invoice #' },
       { key: 'supplier', header: 'Supplier', render: (r: any) => r.supplier?.name },
       { key: 'status', header: 'Status', render: (r: any) => <StatusBadge status={r.status} /> },
+      {
+        key: 'matchStatus',
+        header: '3-way match',
+        render: (r: ApiRow) => {
+          if (!r.matchStatus || r.matchStatus === 'NOT_RUN') return <span className="text-xs text-[#8a929d]">Not run</span>;
+          const exceptions = (r.match?.explanation?.exceptions || []).map((e: ApiRow) => e.explanation).join('; ');
+          return (
+            <div className="space-y-0.5">
+              <StatusBadge status={r.matchStatus} label={r.matchStatus === 'APPROVED_EXCEPTION' ? 'Exception approved' : r.matchStatus === 'EXCEPTION' ? 'Exception' : 'Matched'} />
+              {r.matchStatus === 'EXCEPTION' && exceptions && <p className="max-w-[260px] text-xs text-red-600">{exceptions}</p>}
+            </div>
+          );
+        },
+      },
       { key: 'total', header: 'Total', render: (r: any) => formatCurrency(Number(r.total || 0), r.currency) },
       {
         key: 'outstandingAmount',
@@ -1740,8 +1917,26 @@ function columnsFor(kind: ProcurementKind, status: (id: string, value: string) =
     return [
       { key: 'voucherNo', header: 'Voucher #' },
       { key: 'status', header: 'Status', render: (r: any) => <StatusBadge status={r.status} /> },
-      { key: 'allocationBasis', header: 'Basis' },
+      { key: 'receipt', header: 'Receipt', render: (r: ApiRow) => r.purchaseReceipt?.receiptNo || '-' },
+      { key: 'allocationBasis', header: 'Basis', render: (r: ApiRow) => titleCase(r.allocationBasis) },
       { key: 'totalCharges', header: 'Charges', render: (r: any) => formatCurrency(Number(r.totalCharges || 0)) },
+      {
+        key: 'allocations',
+        header: 'Allocated to items',
+        render: (r: ApiRow) => {
+          if (!r.allocations?.length) return <span className="text-xs text-[#8a929d]">After submit</span>;
+          const items = r.purchaseReceipt?.items || [];
+          return (
+            <div className="space-y-0.5 text-xs">
+              {r.allocations.map((a: ApiRow) => {
+                const item = items.find((i: ApiRow) => i.id === a.purchaseReceiptItemId);
+                return <div key={a.id}>{item?.product?.name || 'Item'}{item ? ` (qty ${Number(item.acceptedQty || item.receivedQty || 0)} × ${formatCurrency(Number(item.rate || 0))})` : ''}: <span className="font-semibold">{formatCurrency(Number(a.amount || 0))}</span></div>;
+              })}
+              <div className="text-[#6b7280]">Total {formatCurrency(r.allocations.reduce((sum: number, a: ApiRow) => sum + Number(a.amount || 0), 0))}</div>
+            </div>
+          );
+        },
+      },
       { key: 'actions', header: '', render: actions },
     ];
   if (kind === 'quality-inspections')
@@ -1783,19 +1978,28 @@ function Actions({ kind, row, status, operate, rfqOperation }: any) {
     {['SENT', 'CONFIRMED', 'RECEIVING'].includes(row.status) && <Button size="sm" variant="outline" onClick={(e) => { e.stopPropagation(); operate(row, 'dispatch'); }}>Record GIT</Button>}
     {['SENT', 'CONFIRMED', 'RECEIVING'].includes(row.status) && <Button size="sm" variant="outline" asChild><Link href={`/procurement/purchase-orders/${row.id}`} onClick={(e) => e.stopPropagation()}>Receive partial</Link></Button>}
     {['SENT', 'CONFIRMED', 'RECEIVING'].includes(row.status) && <Button size="sm" variant="outline" onClick={(e) => { e.stopPropagation(); operate(row, 'delay-follow-up'); }}>Delay Follow-up</Button>}
+    {row.status === 'DRAFT' && !row.submittedAt && !row.approvalInstanceId && <Button size="sm" variant="outline" className="text-red-600 hover:text-red-700" onClick={(e) => { e.stopPropagation(); operate(row, 'delete'); }}>Delete</Button>}
+    {['DRAFT', 'SENT', 'CONFIRMED', 'RECEIVING'].includes(row.status) && (row.submittedAt || row.status !== 'DRAFT') && <Button size="sm" variant="outline" className="text-red-600 hover:text-red-700" onClick={(e) => { e.stopPropagation(); operate(row, 'cancel'); }}>Cancel PO</Button>}
   </div>;
   if (kind === 'purchase-invoices' && row.status === 'DRAFT')
     return (
-      <Button
-        size="sm"
-        variant="outline"
-        onClick={(e) => {
-          e.stopPropagation();
-          status(row.id, 'SUBMITTED');
-        }}
-      >
-        Submit
-      </Button>
+      <div className="flex flex-wrap justify-end gap-1">
+        {row.matchStatus === 'EXCEPTION' && row.matchId && (
+          <Button size="sm" variant="outline" onClick={(e) => { e.stopPropagation(); operate(row, 'approve-exception'); }}>
+            Approve exception
+          </Button>
+        )}
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={(e) => {
+            e.stopPropagation();
+            status(row.id, 'SUBMITTED');
+          }}
+        >
+          Submit
+        </Button>
+      </div>
     );
   if (kind === 'supplier-payments' && row.status === 'DRAFT')
     return (
@@ -1827,7 +2031,7 @@ function Actions({ kind, row, status, operate, rfqOperation }: any) {
           Submit
         </Button>
       )}
-      {row.status === 'SUBMITTED' && (
+      {row.status === 'SUBMITTED' && !row.purchaseOrders?.some((po: ApiRow) => po.status !== 'CANCELLED') && (
         <Button size="sm" variant="outline" onClick={(e) => { e.stopPropagation(); operate(row, 'create-po'); }}>
           Create PO
         </Button>
@@ -1891,6 +2095,10 @@ function dateKey(kind: ProcurementKind) {
   if (kind === 'blanket-purchase-orders') return 'validFrom';
   if (kind === 'purchase-receipts') return 'postingDate';
   return 'date';
+}
+
+function titleCase(value?: string) {
+  return value ? value.charAt(0) + value.slice(1).toLowerCase().replace(/_/g, ' ') : '-';
 }
 
 function singular(title: string) {

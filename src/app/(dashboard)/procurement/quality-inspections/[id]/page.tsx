@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, CheckCircle2, XCircle, AlertCircle, Clock, RefreshCw } from "lucide-react";
+import toast from "react-hot-toast";
 import api from "@/lib/api";
 import { showApiError, showApiSuccess } from "@/lib/apiError";
 import { Button } from "@/components/ui/button";
@@ -36,7 +37,7 @@ export default function QualityInspectionDetailPage() {
   const [qi, setQi] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState({ acceptedQty: "", rejectedQty: "", remarks: "", certificateNo: "", deviationReason: "" });
+  const [form, setForm] = useState({ acceptedQty: "", rejectedQty: "", deviationQty: "", remarks: "", certificateNo: "", deviationReason: "" });
 
   async function load() {
     try {
@@ -45,8 +46,9 @@ export default function QualityInspectionDetailPage() {
       const data = res.data?.data;
       setQi(data);
       setForm({
-        acceptedQty: data.acceptedQty || data.inspectedQty,
-        rejectedQty: data.rejectedQty || "0",
+        acceptedQty: String(data.status === "PENDING" ? Number(data.inspectedQty) : Number(data.acceptedQty)),
+        rejectedQty: String(Number(data.rejectedQty || 0)),
+        deviationQty: "0",
         remarks: data.remarks || "",
         certificateNo: data.certificateNo || "",
         deviationReason: data.deviationReason || ""
@@ -56,20 +58,38 @@ export default function QualityInspectionDetailPage() {
 
   useEffect(() => { load(); }, [id]);
 
-  async function updateStatus(status: string) {
-    if (!confirm("Confirm decision: " + STATUS_CONFIG[status]?.label + "? This cannot be undone.")) return;
+  // PU-011: accepted + rejected + deviation must equal the inspected quantity. The backend enforces it; the page shows it live.
+  const accepted = Number(form.acceptedQty || 0);
+  const rejected = Number(form.rejectedQty || 0);
+  const deviation = Number(form.deviationQty || 0);
+  const inspected = Number(qi?.inspectedQty || 0);
+  const accountedFor = accepted + rejected + deviation;
+  const balanced = Math.abs(accountedFor - inspected) < 1e-9 && accepted >= 0 && rejected >= 0 && deviation >= 0;
+  const outcome = rejected === inspected ? "REJECTED" : rejected > 0 || deviation > 0 ? "PARTIALLY_ACCEPTED" : "ACCEPTED";
+
+  async function completeInspection() {
+    if (!balanced) return toast.error(`Accepted + rejected + deviation must equal the inspected quantity (${inspected}).`);
+    if (deviation > 0 && !form.deviationReason.trim()) return toast.error("Enter the deviation reason.");
+    if (!confirm("Complete the inspection as " + STATUS_CONFIG[outcome]?.label + "? This cannot be undone.")) return;
     try {
       setSaving(true);
-      await api.patch("/procurement/quality-inspections/" + id, { status, ...form });
-      showApiSuccess("Quality inspection updated successfully");
+      await api.post("/procurement/quality-inspections/" + id + "/complete", {
+        acceptedQty: accepted,
+        rejectedQty: rejected,
+        deviationQty: deviation,
+        deviationReason: form.deviationReason || undefined,
+        remarks: form.remarks || undefined,
+        certificateNo: form.certificateNo || undefined,
+      });
+      showApiSuccess("Inspection completed");
       load();
-    } catch (err: any) { showApiError(err, "Update failed"); } finally { setSaving(false); }
+    } catch (err: any) { showApiError(err, "Could not complete the inspection"); } finally { setSaving(false); }
   }
 
   async function saveNotes() {
     try {
       setSaving(true);
-      await api.patch("/procurement/quality-inspections/" + id, form);
+      await api.patch("/procurement/quality-inspections/" + id, { remarks: form.remarks, certificateNo: form.certificateNo, deviationReason: form.deviationReason });
       showApiSuccess("Notes saved successfully");
       load();
     } catch (err: any) { showApiError(err, "Failed to save notes"); } finally { setSaving(false); }
@@ -151,15 +171,24 @@ export default function QualityInspectionDetailPage() {
               </div>
             </div>
             {isPending && (
-              <div className="grid grid-cols-2 gap-3 pt-2 border-t">
-                <div className="space-y-1.5">
-                  <Label className="text-xs">Accepted Qty</Label>
-                  <Input type="number" min="0" step="any" value={form.acceptedQty} onChange={e => setForm({ ...form, acceptedQty: e.target.value })} className="h-9" />
+              <div className="space-y-2 pt-2 border-t">
+                <div className="grid grid-cols-3 gap-3">
+                  <div className="space-y-1.5">
+                    <Label className="text-xs">Accepted Qty</Label>
+                    <Input type="number" min="0" step="any" value={form.acceptedQty} onChange={e => setForm({ ...form, acceptedQty: e.target.value })} className="h-9" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-xs">Rejected Qty</Label>
+                    <Input type="number" min="0" step="any" value={form.rejectedQty} onChange={e => setForm({ ...form, rejectedQty: e.target.value })} className="h-9" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="text-xs">Accepted on deviation</Label>
+                    <Input type="number" min="0" step="any" value={form.deviationQty} onChange={e => setForm({ ...form, deviationQty: e.target.value })} className="h-9" />
+                  </div>
                 </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs">Rejected Qty</Label>
-                  <Input type="number" min="0" step="any" value={form.rejectedQty} onChange={e => setForm({ ...form, rejectedQty: e.target.value })} className="h-9" />
-                </div>
+                <p className={"text-xs " + (balanced ? "text-green-700" : "text-red-600")}>
+                  {accepted} + {rejected} + {deviation} = {accountedFor} of {inspected} inspected{balanced ? " ✓" : " — must equal the inspected quantity"}
+                </p>
               </div>
             )}
           </CardContent>
@@ -177,7 +206,7 @@ export default function QualityInspectionDetailPage() {
               <Input placeholder="CERT-2026-001" value={form.certificateNo} onChange={e => setForm({ ...form, certificateNo: e.target.value })} disabled={!isPending} />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">Deviation Reason</Label>
+              <Label className="text-xs">Deviation Reason{deviation > 0 ? " *" : ""}</Label>
               <Input placeholder="Reason for partial / reject" value={form.deviationReason} onChange={e => setForm({ ...form, deviationReason: e.target.value })} disabled={!isPending} />
             </div>
           </div>
@@ -197,19 +226,17 @@ export default function QualityInspectionDetailPage() {
         <Card>
           <CardHeader>
             <CardTitle>Decision</CardTitle>
-            <CardDescription>Once a decision is made, the status cannot be reverted to Pending.</CardDescription>
+            <CardDescription>
+              The result follows from the quantities: all accepted → Accepted, everything rejected → Rejected, otherwise Partially accepted.
+              Once completed, the inspection cannot be changed.
+            </CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="flex flex-wrap gap-3">
-              <Button className="bg-green-600 hover:bg-green-700 text-white" onClick={() => updateStatus("ACCEPTED")} disabled={saving}>
-                <CheckCircle2 className="mr-2 h-4 w-4" />Accept All
+            <div className="flex flex-wrap items-center gap-3">
+              <Button onClick={completeInspection} disabled={saving || !balanced}>
+                <CheckCircle2 className="mr-2 h-4 w-4" />Complete inspection
               </Button>
-              <Button className="bg-blue-600 hover:bg-blue-700 text-white" onClick={() => updateStatus("PARTIALLY_ACCEPTED")} disabled={saving}>
-                <AlertCircle className="mr-2 h-4 w-4" />Partially Accept
-              </Button>
-              <Button variant="destructive" onClick={() => updateStatus("REJECTED")} disabled={saving}>
-                <XCircle className="mr-2 h-4 w-4" />Reject
-              </Button>
+              {balanced && <span className="text-sm text-gray-600">Result: <StatusBadge status={outcome} /></span>}
             </div>
           </CardContent>
         </Card>

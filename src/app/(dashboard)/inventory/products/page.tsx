@@ -47,6 +47,7 @@ export default function ProductsPage() {
     allowNegativeStock: false,
     hasBatchNo: false,
     hasSerialNo: false,
+    receiptInspectionRequired: false,
     reorderLevel: 0,
     reorderQty: 0,
     brand: '',
@@ -138,6 +139,7 @@ export default function ProductsPage() {
         allowNegativeStock: false,
         hasBatchNo: false,
         hasSerialNo: false,
+        receiptInspectionRequired: false,
         reorderLevel: 0,
         reorderQty: 0,
         brand: '',
@@ -154,7 +156,7 @@ export default function ProductsPage() {
   const getTotalStock = (product: Product) =>
     product.stockLevels?.reduce((sum, sl) => sum + sl.quantity, 0) || 0;
 
-  const openCreate = () => { setEditingProduct(null); setForm({ sku: '', name: '', description: '', categoryId: '', unitId: '', type: 'PRODUCT', supplyPolicy: 'STOCK', costPrice: 0, salePrice: 0, taxRate: 0, minStockLevel: 0, valuationMethod: 'MOVING_AVERAGE', maintainStock: true, allowNegativeStock: false, hasBatchNo: false, hasSerialNo: false, reorderLevel: 0, reorderQty: 0, brand: '', manufacturer: '' }); setShowModal(true); };
+  const openCreate = () => { setEditingProduct(null); setForm({ sku: '', name: '', description: '', categoryId: '', unitId: '', type: 'PRODUCT', supplyPolicy: 'STOCK', costPrice: 0, salePrice: 0, taxRate: 0, minStockLevel: 0, valuationMethod: 'MOVING_AVERAGE', maintainStock: true, allowNegativeStock: false, hasBatchNo: false, hasSerialNo: false, receiptInspectionRequired: false, reorderLevel: 0, reorderQty: 0, brand: '', manufacturer: '' }); setShowModal(true); };
   const openEdit = (product: Product) => {
     setEditingProduct(product);
     setForm({
@@ -164,7 +166,7 @@ export default function ProductsPage() {
       costPrice: Number(product.costPrice || 0), salePrice: Number(product.salePrice || 0), taxRate: Number(product.taxRate || 0),
       minStockLevel: Number(product.minStockLevel || 0), valuationMethod: product.valuationMethod || 'MOVING_AVERAGE',
       maintainStock: product.maintainStock !== false, allowNegativeStock: !!product.allowNegativeStock,
-      hasBatchNo: !!product.hasBatchNo, hasSerialNo: !!product.hasSerialNo,
+      hasBatchNo: !!product.hasBatchNo, hasSerialNo: !!product.hasSerialNo, receiptInspectionRequired: !!product.receiptInspectionRequired,
       reorderLevel: Number(product.reorderLevel || 0), reorderQty: Number(product.reorderQty || 0),
       brand: product.brand || '', manufacturer: product.manufacturer || '',
     });
@@ -490,6 +492,15 @@ export default function ProductsPage() {
                 className="h-4 w-4 rounded border-gray-300 text-blue-600"
               />
               <span>Track Serial Nos</span>
+            </label>
+            <label className="flex items-center gap-2 text-sm text-[#374151] cursor-pointer" title="Goods receipts of this item can only be submitted after a quality inspection (when Buying Settings require configured inspections)">
+              <input
+                type="checkbox"
+                checked={!!form.receiptInspectionRequired}
+                onChange={(e) => setForm((f) => ({ ...f, receiptInspectionRequired: e.target.checked }))}
+                className="h-4 w-4 rounded border-gray-300 text-blue-600"
+              />
+              <span>Inspection required on receipt</span>
             </label>
             <div className="col-span-2 flex justify-end gap-2 pt-2">
               <Button type="button" variant="outline" onClick={() => setShowModal(false)}>
