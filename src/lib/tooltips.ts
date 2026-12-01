@@ -17,6 +17,7 @@
 /** Sidebar pages, keyed by route. Every route in sidebarNav.ts must have an entry (checked by scripts/check-tooltips.mjs). */
 export const NAV_TIPS: Record<string, string> = {
   '/dashboard': 'Key figures and alerts for your company at a glance',
+  '/mails': 'Read and reply to your connected Gmail',
 
   '/accounting/accounts': 'Your ledger accounts and their balances',
   '/accounting/journal-entries': 'Record manual debit and credit entries',
@@ -419,6 +420,7 @@ export const ACTION_TIPS: Record<string, string> = {
   'mark as received': 'Record that this payout was received',
   'sync catalog': 'Refresh the list of available permissions',
   connect: 'Connect this account',
+  compose: 'Write a new email',
   disconnect: 'Stop using this connection',
   'issue token': 'Create an access token for the integration',
   revoke: 'Stop this token from working',
